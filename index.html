@@ -382,6 +382,7 @@ const routes = {
   "faq": renderFAQ,
   "builder": renderBuilder,
   "projects": renderProjects,
+  "projects/new": renderClaimForm,
   "onboard": renderOnboard,
   "privacy": renderPrivacy,
   "terms": renderTerms
@@ -975,6 +976,71 @@ async function renderProjects() {
       </div>
     </section>
   `;
+}
+
+async function renderClaimForm() {
+  const app = document.getElementById("app");
+  if (!wallet) {
+    app.innerHTML = `
+      <section>
+        <div class="container-narrow">
+          <div class="card">
+            <h3>Connect wallet first</h3>
+            <p style="margin-top:8px">You need a connected wallet to claim a project.</p>
+            <button class="btn primary mt-6" onclick="connectWallet()">Connect wallet</button>
+          </div>
+        </div>
+      </section>`;
+    return;
+  }
+  
+  app.innerHTML = `
+    <section>
+      <div class="container-narrow">
+        <div class="page-header">
+          <span class="eyebrow">Claim project</span>
+          <h1>Get your public trust page.</h1>
+          <p class="lead" style="margin-top:16px">Prove who works on your team and label your official wallets.</p>
+        </div>
+        <div class="card">
+          <div class="field">
+            <label>Project Name</label>
+            <input id="pr-name" placeholder="Acme DeFi" />
+          </div>
+          <div class="field">
+            <label>Slug (URL)</label>
+            <input id="pr-slug" placeholder="acme-defi" />
+            <p class="muted" style="margin-top:6px">Lowercase letters, numbers, hyphens. This becomes your page URL.</p>
+          </div>
+          <div class="field">
+            <label>Website</label>
+            <input id="pr-site" placeholder="https://acme.xyz" />
+          </div>
+          <div class="field">
+            <label>Description</label>
+            <textarea id="pr-desc" placeholder="What does your project do?"></textarea>
+          </div>
+          <button class="btn primary mt-6" onclick="submitClaim()">Claim project</button>
+        </div>
+      </div>
+    </section>
+  `;
+}
+
+async function submitClaim() {
+  const slug = document.getElementById("pr-slug").value.trim().toLowerCase();
+  const name = document.getElementById("pr-name").value.trim();
+  const website = document.getElementById("pr-site").value.trim();
+  const description = document.getElementById("pr-desc").value.trim();
+  
+  if (!slug || !name) return toast("Name and slug required", "error");
+  if (!/^[a-z0-9-]+$/.test(slug)) return toast("Slug: lowercase letters, numbers, hyphens only", "error");
+  
+  try {
+    await signedCall("claim_project", { slug, name, website, description });
+    toast("Project claimed", "ok");
+    location.hash = `#/project/${slug}`;
+  } catch(e){ toast(e.message, "error"); }
 }
 
 async function renderProjectDetail(slug) {
