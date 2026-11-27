@@ -249,7 +249,7 @@
         <h5>Company</h5>
         <a href="#/about">About</a>
         <a href="#/faq">FAQ</a>
-        <a href="mail to: doyouhavereceipt@gmail.com">Contact</a>
+        <a href="mailto:doyouhavereceipt@gmail.com">Contact</a>
       </div>
       <div class="footer-col">
         <h5>Legal</h5>
@@ -662,7 +662,7 @@ function renderFAQ() {
     { q: "Which wallets do you support?", a: "Any wallet that supports Sign-In With Ethereum (SIWE) — including MetaMask, Coinbase Wallet, Rabby, and WalletConnect-compatible wallets. For mobile, the smoothest experience is MetaMask's built-in browser." },
     { q: "Is this on-chain? Do I pay gas?", a: "Signatures are off-chain (like signing a message in MetaMask), so there's no gas cost. The receipts are stored in a database and reference your wallet — anyone can verify a signature against your wallet address without a blockchain transaction." },
     { q: "How do I know a project page is the real one?", a: "A 'Verified' badge on a project page means the project proved ownership of their domain via DNS record. Unverified pages are clearly marked. Long-term, we're adding on-chain wallet ownership checks too." },
-    { q: "Who is behind Receipts?", a: "Receipts is built by an alone 15 years old kid "Kang Tae Yul" who got tired of watching fake developers and phishing sites damage the ecosystem. If you want to contribute or partner, email doyouhavereceipt@gmail.com." }
+    { q: "Who is behind Receipts?", a: 'Receipts is built by an alone 15 years old kid "Kang Tae Yul" who got tired of watching fake developers and phishing sites damage the ecosystem. If you want to contribute or partner, email <a href="mailto:doyouhavereceipt@gmail.com">doyouhavereceipt@gmail.com</a>.' }
   ];
   document.getElementById("app").innerHTML = `
     <section style="padding-bottom:0">
@@ -689,7 +689,7 @@ function renderFAQ() {
         </div>
         <div class="card mt-6 text-center">
           <h3>Still have a question?</h3>
-          <p style="margin-top:8px">Email us at <a href="mail to:doyouhavereceipt@gmail.com">doyouhavereceipt@gmail.com</a> — we read every message.</p>
+          <p style="margin-top:8px">Email us at <a href="mailto:doyouhavereceipt@gmail.com">doyouhavereceipt@gmail.com</a> — we read every message.</p>
         </div>
       </div>
     </section>
