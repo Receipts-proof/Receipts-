@@ -36,7 +36,9 @@
   .nav-links a:hover{color:var(--text);text-decoration:none}
   .nav-cta{display:flex;align-items:center;gap:12px}
   @media(max-width:720px){.nav-links{display:none}}
-  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--text);color:#fff;border:0;padding:12px 22px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer;transition:all .15s;font-family:inherit;line-height:1}
+  
+  /* Buttons */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;background:var(--text);color:#fff;border:1px solid transparent;padding:12px 22px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer;transition:all .15s;font-family:inherit;line-height:1;text-decoration:none}
   .btn:hover{background:#000;text-decoration:none}
   .btn:active{transform:translateY(1px)}
   .btn:disabled{opacity:.5;cursor:not-allowed}
@@ -47,6 +49,14 @@
   .btn.small{padding:8px 14px;font-size:13px}
   .btn.ok{background:var(--ok)}
   .btn.danger{background:transparent;color:var(--error);border:1px solid var(--error)}
+  .btn.danger:hover{background:var(--error-soft)}
+  
+  /* Share Buttons */
+  .share-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid var(--border)}
+  .share-btn{display:inline-flex;align-items:center;gap:6px;background:var(--card);color:var(--text-soft);border:1px solid var(--border-strong);padding:8px 12px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;transition:all .15s;text-decoration:none}
+  .share-btn:hover{background:var(--bg-alt);color:var(--text);text-decoration:none;border-color:var(--muted)}
+  .share-btn svg{width:14px;height:14px;fill:currentColor}
+
   h1{font-family:var(--serif);font-size:clamp(36px,6vw,60px);line-height:1.08;letter-spacing:-.03em;font-weight:500;color:var(--text)}
   h2{font-family:var(--serif);font-size:clamp(28px,4vw,40px);line-height:1.15;letter-spacing:-.02em;font-weight:500;color:var(--text)}
   h3{font-family:var(--sans);font-size:19px;font-weight:600;letter-spacing:-.01em;color:var(--text);margin-bottom:8px}
@@ -216,7 +226,6 @@ let wallet = null, provider = null, currentProfile = null;
 
 // ============ WALLET ============
 async function connectWallet() {
-  // 1. Check if we are inside MetaMask browser (or a desktop with the extension)
   if (window.ethereum) {
     try {
       provider = new ethers.BrowserProvider(window.ethereum);
@@ -230,8 +239,6 @@ async function connectWallet() {
       toast(e.message || "Connection failed", "error");
     }
   } else {
-    // 2. We are in Google Chrome / Safari on mobile.
-    // Show the copy-paste instruction modal.
     const currentUrl = window.location.href;
     showModal(
       "Connect Wallet", 
@@ -333,6 +340,50 @@ function closeModal(){
   if (b) b.classList.remove("show");
 }
 
+// ============ SHARE HELPERS ============
+function getShareUrl(receiptId) {
+  const base = window.location.href.split('#')[0];
+  return `${base}#/sign/${receiptId}`;
+}
+
+function getShareText() {
+  return "Please co-sign my work receipt on Receipts:";
+}
+
+function copyReceiptLink(id) {
+  const url = getShareUrl(id);
+  navigator.clipboard.writeText(url).then(() => {
+    toast("Signature link copied!", "ok");
+  }).catch(() => {
+    toast("Could not copy link", "error");
+  });
+}
+
+function shareWhatsApp(id) {
+  const url = encodeURIComponent(getShareUrl(id));
+  const text = encodeURIComponent(getShareText() + " ");
+  window.open(`https://wa.me/?text=${text}${url}`, "_blank");
+}
+
+function shareTelegram(id) {
+  const url = encodeURIComponent(getShareUrl(id));
+  const text = encodeURIComponent(getShareText());
+  window.open(`https://t.me/share/url?url=${url}&text=${text}`, "_blank");
+}
+
+function shareX(id) {
+  const url = encodeURIComponent(getShareUrl(id));
+  const text = encodeURIComponent(getShareText());
+  window.open(`https://twitter.com/intent/tweet?text=${text}&url=${url}`, "_blank");
+}
+
+function shareEmail(id) {
+  const url = getShareUrl(id);
+  const subject = encodeURIComponent("Please sign my work receipt");
+  const body = encodeURIComponent(`${getShareText()}\n\n${url}`);
+  window.location.href = `mailto:?subject=${subject}&body=${body}`;
+}
+
 // ============ ROUTER ============
 const routes = {
   "": renderHome, "how": renderHow, "about": renderAbout, "faq": renderFAQ,
@@ -343,12 +394,75 @@ const routes = {
 function nav() {
   window.scrollTo(0,0);
   const hash = location.hash.replace(/^#\/?/, "").split("?")[0];
-  if (hash.startsWith("project/")) return renderProjectDetail(hash.split("/")[1]);
+  if (hash.startsWith("sign/")) {
+    return renderSignPage(hash.split("/")[1]);
+  }
+  if (hash.startsWith("project/")) {
+    return renderProjectDetail(hash.split("/")[1]);
+  }
   (routes[hash] || renderHome)();
 }
 window.addEventListener("hashchange", nav);
 async function render(){ nav(); }
 
+// ============================================================
+// SIGN PAGE (Client signing the receipt via link)
+// ============================================================
+async function renderSignPage(receiptId) {
+  const app = document.getElementById("app");
+  
+  app.innerHTML = `<section><div class="container-narrow"><div class="card text-center" style="padding:60px 20px;"><h2>Loading receipt...</h2></div></div></section>`;
+  
+  const receipts = await rest("work_receipts", `id=eq.${receiptId}`);
+  const r = receipts[0];
+  
+  if (!r) {
+    app.innerHTML = `<section><div class="container-narrow"><div class="card text-center" style="padding:60px 20px;"><h2>Receipt not found</h2><p class="mt-4">This link is invalid or has been deleted.</p></div></div></section>`;
+    return;
+  }
+
+  const builders = await rest("profiles", `id=eq.${r.builder_id}`);
+  const builder = builders[0] || { handle: "unknown", display_name: "Unknown Builder" };
+
+  if (r.status !== "pending") {
+    app.innerHTML = `<section><div class="container-narrow"><div class="page-header"><span class="eyebrow">Receipt</span><h1>This receipt is already ${r.status}.</h1></div><div class="card"><p>Status: <strong>${r.status}</strong></p><a href="#/" class="btn ghost mt-6">Back to home</a></div></div></section>`;
+    return;
+  }
+
+  app.innerHTML = `<section><div class="container-narrow">
+    <div class="page-header"><span class="eyebrow">Action required</span><h1>Sign this work receipt.</h1><p class="lead" style="margin-top:16px">A builder has requested you to co-sign their work. By signing, you confirm this work is real.</p></div>
+    <div class="card mb-6">
+      <h3>Receipt details</h3>
+      <p style="margin-top:16px"><strong>Builder:</strong> @${builder.handle} (${builder.display_name})</p>
+      <p style="margin-top:8px"><strong>Role:</strong> ${r.role}</p>
+      <p style="margin-top:8px"><strong>Description:</strong> ${r.description || "No description provided."}</p>
+      <p style="margin-top:8px"><strong>Client Wallet (You):</strong> <span class="addr">${r.client_wallet}</span></p>
+    </div>
+    <div class="card">
+      <h3>Sign with your wallet</h3>
+      <p class="muted" style="margin-top:8px;margin-bottom:16px">You must connect the wallet <span class="addr">${r.client_wallet.slice(0,8)}…</span> to sign this.</p>
+      <div class="flex">
+        <button class="btn ok" onclick="signReceiptPublic('${r.id}', 'signed')">Sign & Approve</button>
+        <button class="btn danger" onclick="signReceiptPublic('${r.id}', 'declined')">Decline</button>
+      </div>
+    </div>
+  </div></section>`;
+}
+
+async function signReceiptPublic(receiptId, status) {
+  if (!wallet) {
+    return toast("Please connect your wallet first (top right)", "error");
+  }
+  try {
+    await signedCall("sign_receipt", { receipt_id: receiptId, status });
+    toast(status === "signed" ? "Receipt signed!" : "Receipt declined", "ok");
+    render();
+  } catch(e){ toast(e.message, "error"); }
+}
+
+// ============================================================
+// HOME
+// ============================================================
 function renderHome() {
   document.getElementById("app").innerHTML = `
     <section class="hero">
@@ -420,6 +534,9 @@ function renderHome() {
   `;
 }
 
+// ============================================================
+// HOW IT WORKS
+// ============================================================
 function renderHow() {
   document.getElementById("app").innerHTML = `
     <section style="padding-bottom:0"><div class="container"><div class="page-header"><span class="eyebrow">How it works</span><h1>Proof, not promises.</h1><p class="lead" style="max-width:680px;margin-top:16px">Everything on Receipts is verified by wallet signatures. Here's exactly what happens when a builder creates a profile and a project claims its page.</p></div></div></section>
@@ -442,6 +559,9 @@ function renderHow() {
   `;
 }
 
+// ============================================================
+// ABOUT
+// ============================================================
 function renderAbout() {
   document.getElementById("app").innerHTML = `
     <section style="padding-bottom:0"><div class="container"><div class="page-header"><span class="eyebrow">About</span><h1>The trust layer crypto was missing.</h1></div></div></section>
@@ -463,6 +583,9 @@ function renderAbout() {
   `;
 }
 
+// ============================================================
+// FAQ
+// ============================================================
 function renderFAQ() {
   const faqs = [
     { q: "What exactly is a Verified Work Receipt?", a: "It's a signed statement from a client confirming that a specific person did specific work during a specific period. The client signs it with their wallet, which makes it cryptographically verifiable by anyone — and impossible to fake." },
@@ -493,6 +616,9 @@ function renderFAQ() {
 }
 function toggleFAQ(i){ document.getElementById("faq-"+i).classList.toggle("open"); }
 
+// ============================================================
+// ONBOARD
+// ============================================================
 async function renderOnboard() {
   const app = document.getElementById("app");
   if (!wallet) {
@@ -518,20 +644,58 @@ async function submitProfile() {
   } catch(e){ toast(e.message, "error"); }
 }
 
+// ============================================================
+// BUILDER DASHBOARD
+// ============================================================
 async function renderBuilder() {
   const app = document.getElementById("app");
   if (!wallet) return renderOnboard();
   await refreshProfile();
   if (!currentProfile) return renderOnboard();
   const receipts = await rest("work_receipts", `builder_id=eq.${currentProfile.id}&order=created_at.desc`);
+  
   app.innerHTML = `<section style="padding-bottom:0"><div class="container"><div class="page-header"><div class="flex justify-between"><div><span class="eyebrow">Your profile</span><h1 style="margin-bottom:6px">${currentProfile.display_name || currentProfile.handle}</h1><p class="muted">@${currentProfile.handle} · <span class="addr">${wallet.slice(0,10)}…${wallet.slice(-6)}</span></p></div><span class="pill ok">✓ Verified</span></div></div></div></section>
     <section style="padding-top:0"><div class="container-narrow">
       <div class="card mb-6"><h3>Bio</h3><p style="margin-top:8px">${currentProfile.bio || "No bio yet."}</p></div>
       <div class="card mb-6"><div class="flex justify-between mb-4"><h3 style="margin:0">Work receipts</h3><span class="pill neutral">${receipts.length} total</span></div>
-        ${receipts.length ? receipts.map(r => `<div class="receipt ${r.status}"><div class="receipt-head"><strong>${r.role}</strong><span class="pill ${r.status==='signed'?'ok':r.status==='pending'?'warn':'neutral'}">${r.status}</span></div>${r.description ? `<p class="receipt-desc">${r.description}</p>` : ""}<div class="receipt-meta">Client: <span class="addr">${r.client_wallet.slice(0,8)}…${r.client_wallet.slice(-4)}</span>${r.signed_at ? ` · Signed ${new Date(r.signed_at).toLocaleDateString()}` : " · Awaiting signature"}</div></div>`).join("") : `<div class="empty">No receipts yet.</div>`}
+        ${receipts.length ? receipts.map(r => `
+          <div class="receipt ${r.status}">
+            <div class="receipt-head">
+              <strong>${r.role}</strong>
+              <span class="pill ${r.status==='signed'?'ok':r.status==='pending'?'warn':'neutral'}">${r.status}</span>
+            </div>
+            ${r.description ? `<p class="receipt-desc">${r.description}</p>` : ""}
+            <div class="receipt-meta">Client: <span class="addr">${r.client_wallet.slice(0,8)}…${r.client_wallet.slice(-4)}</span>${r.signed_at ? ` · Signed ${new Date(r.signed_at).toLocaleDateString()}` : " · Awaiting signature"}</div>
+            
+            ${r.status === 'pending' ? `
+              <div class="share-row">
+                <button class="share-btn" onclick="copyReceiptLink('${r.id}')">
+                  <svg viewBox="0 0 24 24"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
+                  Copy Link
+                </button>
+                <button class="share-btn" onclick="shareWhatsApp('${r.id}')">
+                  <svg viewBox="0 0 24 24"><path d="M12.04 2c-5.46 0-9.91 4.45-9.91 9.91 0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38c1.45.79 3.08 1.21 4.74 1.21 5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2z"/></svg>
+                  WhatsApp
+                </button>
+                <button class="share-btn" onclick="shareTelegram('${r.id}')">
+                  <svg viewBox="0 0 24 24"><path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z"/></svg>
+                  Telegram
+                </button>
+                <button class="share-btn" onclick="shareX('${r.id}')">
+                  <svg viewBox="0 0 24 24"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+                  Post on X
+                </button>
+                <button class="share-btn" onclick="shareEmail('${r.id}')">
+                  <svg viewBox="0 0 24 24"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+                  Email
+                </button>
+              </div>
+            ` : ""}
+          </div>
+        `).join("") : `<div class="empty">No receipts yet.</div>`}
       </div>
       <div class="card mb-6"><h3>Request a work receipt</h3><p class="muted" style="margin-top:6px;margin-bottom:16px">Your client will need to sign it with their wallet.</p><div class="field-row"><div class="field"><label>Client wallet</label><input id="r-client" placeholder="0x..." /></div><div class="field"><label>Your role</label><input id="r-role" placeholder="Smart Contract Auditor" /></div></div><div class="field"><label>What did you do?</label><textarea id="r-desc" placeholder="Audited 3 core contracts..."></textarea></div><button class="btn primary" onclick="submitReceipt()">Send request</button></div>
-      <div class="card"><h3>Co-sign a receipt</h3><p class="muted" style="margin-top:6px;margin-bottom:16px">If a builder sent you a receipt ID, paste it here.</p><div class="field"><label>Receipt ID</label><input id="sign-id" placeholder="UUID" /></div><div class="flex"><button class="btn ok" onclick="signReceipt('signed')">Approve</button><button class="btn danger" onclick="signReceipt('declined')">Decline</button></div></div>
+      <div class="card"><h3>Co-sign a receipt</h3><p class="muted" style="margin-top:6px;margin-bottom:16px">If you received a receipt ID from somewhere else, paste it here to sign manually.</p><div class="field"><label>Receipt ID</label><input id="sign-id" placeholder="UUID" /></div><div class="flex"><button class="btn ok" onclick="signReceipt('signed')">Approve</button><button class="btn danger" onclick="signReceipt('declined')">Decline</button></div></div>
     </div></section>`;
 }
 async function submitReceipt() {
@@ -547,6 +711,9 @@ async function signReceipt(status) {
   try { await signedCall("sign_receipt", { receipt_id, status }); toast(status === "signed" ? "Signed" : "Declined", "ok"); render(); } catch(e){ toast(e.message, "error"); }
 }
 
+// ============================================================
+// PROJECTS
+// ============================================================
 async function renderProjects() {
   const app = document.getElementById("app");
   const projects = await rest("projects", "order=created_at.desc&limit=50");
@@ -555,7 +722,6 @@ async function renderProjects() {
       ${projects.length ? projects.map(p => `<a href="#/project/${p.slug}" class="card" style="display:block;text-decoration:none;color:inherit;margin-bottom:12px"><div class="flex justify-between"><div><h3 style="margin-bottom:4px">${p.name}</h3><p class="muted" style="font-size:13px">/${p.slug}${p.website ? ` · ${p.website}` : ""}</p></div>${p.verified ? `<span class="pill ok">✓ Verified</span>` : `<span class="pill warn">Unverified</span>`}</div>${p.description ? `<p style="margin-top:12px;font-size:14px;color:var(--text-soft)">${p.description}</p>` : ""}</a>`).join("") : `<div class="empty">No projects yet. Claim the first one.</div>`}
     </div></section>`;
 }
-
 async function renderClaimForm() {
   const app = document.getElementById("app");
   if (!wallet) return renderOnboard();
@@ -573,7 +739,6 @@ async function submitClaim() {
     toast("Project claimed", "ok"); location.hash = `#/project/${slug}`;
   } catch(e){ toast(e.message, "error"); }
 }
-
 async function renderProjectDetail(slug) {
   const app = document.getElementById("app");
   const projects = await rest("projects", `slug=eq.${slug}`);
